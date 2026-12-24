@@ -1,0 +1,38 @@
+name: Fork test
+
+on:
+  push:
+    branches: [ci-test]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.code }} code
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [fixed, old]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/working-dir-permissions
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - if: matrix.code == 'old'
+        run: git checkout HEAD~1 -- src/main
+      - run: bash .github/setup-unit.sh
+      - run: |
+          chmod +x gradlew
+          ./gradlew test --tests '*AbstractPodRenderOnceTest' --tests '*AbstractPodTest' --tests '*PodCreateTest' --continue --console=plain
+      - if: always()
+        run: |
+          grep -hE '<testsuite ' build/test-results/test/*.xml | cut -c1-220
+          grep -hE -A2 '<testcase name="(workingDir|outputFilesOnly)' build/test-results/test/*.xml | cut -c1-400
